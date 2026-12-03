@@ -226,64 +226,101 @@
 .end method
 
 .method public Brightness(I)V
-    .locals 4
+    .locals 5
     .annotation runtime Lcom/google/appinventor/components/annotations/SimpleProperty;
         description = "Set the brightness of user\'s phone. Minimum value is 0."
     .end annotation
 
-    .line 118
-    invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->CanWriteSettings()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_1
-
-    .line 120
-    :try_start_0
-    iget-object v0, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
-
-    invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
-
-    move-result-object v0
-
-    # Disable Adaptive Brightness so system/sensor does not override the target brightness
-    const-string v1, "screen_brightness_mode"
-
-    const/4 v2, 0x0
-
-    invoke-static {v0, v1, v2}, Landroid/provider/Settings$System;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
-
-    # Normalize 0..255 config value to 0..MaxBrightness() for OEMs with 1023/2047/4095 scales
+    # Clamp input to 0..255
     if-gez p1, :cond_clamp_hi
 
     const/4 p1, 0x0
 
     :cond_clamp_hi
-    const/16 v1, 0xff
+    const/16 v0, 0xff
 
-    if-le p1, v1, :cond_scale
+    if-le p1, v0, :cond_window
 
-    move p1, v1
+    move p1, v0
 
-    :cond_scale
-    invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->MaxBrightness()I
+    :cond_window
+    # Compute normalized float 0.0f..1.0f
+    int-to-float v1, p1
+
+    const/high16 v2, 0x437f0000    # 255.0f
+
+    div-float/2addr v1, v2
+
+    # Also apply per-window brightness (works even without WRITE_SETTINGS)
+    :try_start_win
+    iget-object v2, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
+
+    invoke-virtual {v2}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
+
+    move-result-object v2
+
+    if-eqz v2, :cond_check_perm
+
+    invoke-virtual {v2}, Landroid/view/Window;->getAttributes()Landroid/view/WindowManager$LayoutParams;
+
+    move-result-object v3
+
+    iput v1, v3, Landroid/view/WindowManager$LayoutParams;->screenBrightness:F
+
+    invoke-virtual {v2, v3}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
+    :try_end_win
+    .catch Ljava/lang/Exception; {:try_start_win .. :try_end_win} :catch_win
+
+    :catch_win
+    :cond_check_perm
+    .line 118
+    invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->CanWriteSettings()Z
 
     move-result v2
 
-    if-gtz v2, :cond_do_scale
+    if-eqz v2, :cond_1
 
-    const/16 v2, 0xff
+    .line 120
+    :try_start_0
+    iget-object v2, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
+
+    invoke-virtual {v2}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v2
+
+    # Disable Adaptive Brightness so system/sensor does not override the target brightness
+    const-string v3, "screen_brightness_mode"
+
+    const/4 v4, 0x0
+
+    invoke-static {v2, v3, v4}, Landroid/provider/Settings$System;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+
+    # Normalize 0..255 config value to 0..MaxBrightness() for OEMs with 1023/2047/4095 scales
+    invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->MaxBrightness()I
+
+    move-result v3
+
+    if-gtz v3, :cond_do_scale
+
+    const/16 v3, 0xff
 
     :cond_do_scale
-    mul-int/2addr p1, v2
+    mul-int/2addr p1, v3
 
     add-int/lit8 p1, p1, 0x7f
 
-    div-int/2addr p1, v1
+    div-int/2addr p1, v0
 
-    const-string v1, "screen_brightness"
+    const-string v0, "screen_brightness"
 
-    invoke-static {v0, v1, p1}, Landroid/provider/Settings$System;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+    invoke-static {v2, v0, p1}, Landroid/provider/Settings$System;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+
+    move-result p1
+
+    # Also write screen_brightness_float (0.0f..1.0f) for Android 11+ / OEMs using float scale
+    const-string v0, "screen_brightness_float"
+
+    invoke-static {v2, v0, v1}, Landroid/provider/Settings$System;->putFloat(Landroid/content/ContentResolver;Ljava/lang/String;F)Z
 
     move-result p1
 
@@ -459,36 +496,6 @@
         description = "Get Max brightness of user\'s phone. If max brightness not found, return 255."
     .end annotation
 
-    # Prefer framework resource config_screenBrightnessSettingMaximum (works across Android 11+ & OEMs)
-    :try_start_sys
-    invoke-static {}, Landroid/content/res/Resources;->getSystem()Landroid/content/res/Resources;
-
-    move-result-object v0
-
-    const-string v1, "config_screenBrightnessSettingMaximum"
-
-    const-string v2, "integer"
-
-    const-string v3, "android"
-
-    invoke-virtual {v0, v1, v2, v3}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
-
-    move-result v1
-
-    if-eqz v1, :cond_sys_fallback
-
-    invoke-virtual {v0, v1}, Landroid/content/res/Resources;->getInteger(I)I
-
-    move-result v0
-    :try_end_sys
-    .catch Ljava/lang/Exception; {:try_start_sys .. :try_end_sys} :catch_sys
-
-    if-lez v0, :cond_sys_fallback
-
-    return v0
-
-    :catch_sys
-    :cond_sys_fallback
     .line 167
     iget-object v0, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
 
@@ -500,8 +507,48 @@
 
     check-cast v0, Landroid/os/PowerManager;
 
-    if-eqz v0, :cond_1
+    if-eqz v0, :cond_sys_res
 
+    # 1. Try PowerManager.getMaximumScreenBrightnessSetting() (accurate on Android 11+ & MIUI/OneUI/ColorOS)
+    :try_start_pm_method
+    invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    move-result-object v1
+
+    const-string v2, "getMaximumScreenBrightnessSetting"
+
+    const/4 v3, 0x0
+
+    new-array v4, v3, [Ljava/lang/Class;
+
+    invoke-virtual {v1, v2, v4}, Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;
+
+    move-result-object v1
+
+    const/4 v2, 0x1
+
+    invoke-virtual {v1, v2}, Ljava/lang/reflect/AccessibleObject;->setAccessible(Z)V
+
+    new-array v2, v3, [Ljava/lang/Object;
+
+    invoke-virtual {v1, v0, v2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/lang/Integer;
+
+    invoke-virtual {v1}, Ljava/lang/Integer;->intValue()I
+
+    move-result v1
+    :try_end_pm_method
+    .catch Ljava/lang/Exception; {:try_start_pm_method .. :try_end_pm_method} :catch_pm_method
+
+    if-lez v1, :cond_pm_field
+
+    return v1
+
+    :catch_pm_method
+    :cond_pm_field
     .line 169
     invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
 
@@ -517,7 +564,7 @@
     const/4 v3, 0x0
 
     :goto_0
-    if-ge v3, v2, :cond_1
+    if-ge v3, v2, :cond_sys_res
 
     aget-object v4, v1, v3
 
@@ -561,6 +608,36 @@
     goto :goto_0
 
     :catch_0
+    :cond_sys_res
+    # 3. Fallback to framework resource config_screenBrightnessSettingMaximum
+    :try_start_sys
+    invoke-static {}, Landroid/content/res/Resources;->getSystem()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    const-string v1, "config_screenBrightnessSettingMaximum"
+
+    const-string v2, "integer"
+
+    const-string v3, "android"
+
+    invoke-virtual {v0, v1, v2, v3}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
+
+    move-result v1
+
+    if-eqz v1, :cond_1
+
+    invoke-virtual {v0, v1}, Landroid/content/res/Resources;->getInteger(I)I
+
+    move-result v0
+    :try_end_sys
+    .catch Ljava/lang/Exception; {:try_start_sys .. :try_end_sys} :catch_sys
+
+    if-lez v0, :cond_1
+
+    return v0
+
+    :catch_sys
     :cond_1
     const/16 v0, 0xff
 

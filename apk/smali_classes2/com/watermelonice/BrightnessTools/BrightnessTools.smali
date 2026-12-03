@@ -27,6 +27,12 @@
 .end annotation
 
 
+# static fields
+.field public static e:F
+
+.field public static f:Z
+
+
 # instance fields
 .field public final a:Landroid/app/Activity;
 
@@ -38,6 +44,93 @@
 
 
 # direct methods
+.method static constructor <clinit>()V
+    .locals 1
+
+    const/high16 v0, -0x40800000    # -1.0f
+
+    sput v0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->e:F
+
+    const/4 v0, 0x0
+
+    sput-boolean v0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->f:Z
+
+    return-void
+.end method
+
+.method public static b(Landroid/app/Activity;)V
+    .locals 2
+
+    if-nez p0, :cond_check
+
+    return-void
+
+    :cond_check
+    sget v0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->e:F
+
+    const/4 v1, 0x0
+
+    cmpg-float v1, v0, v1
+
+    if-gez v1, :cond_apply
+
+    return-void
+
+    :cond_apply
+    :try_start_0
+    invoke-virtual {p0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_ret
+
+    invoke-virtual {p0}, Landroid/view/Window;->getAttributes()Landroid/view/WindowManager$LayoutParams;
+
+    move-result-object v1
+
+    iput v0, v1, Landroid/view/WindowManager$LayoutParams;->screenBrightness:F
+
+    invoke-virtual {p0, v1}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_ret
+    return-void
+.end method
+
+.method public static c(Landroid/app/Activity;)V
+    .locals 1
+
+    sget-boolean v0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->f:Z
+
+    if-nez v0, :cond_ret
+
+    if-eqz p0, :cond_ret
+
+    :try_start_0
+    invoke-virtual {p0}, Landroid/app/Activity;->getApplication()Landroid/app/Application;
+
+    move-result-object p0
+
+    if-eqz p0, :cond_ret
+
+    new-instance v0, Lcom/watermelonice/BrightnessTools/BrightnessTools$c;
+
+    invoke-direct {v0}, Lcom/watermelonice/BrightnessTools/BrightnessTools$c;-><init>()V
+
+    invoke-virtual {p0, v0}, Landroid/app/Application;->registerActivityLifecycleCallbacks(Landroid/app/Application$ActivityLifecycleCallbacks;)V
+
+    const/4 p0, 0x1
+
+    sput-boolean p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->f:Z
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_ret
+    return-void
+.end method
 .method public constructor <init>(Lcom/google/appinventor/components/runtime/ComponentContainer;)V
     .locals 2
 
@@ -251,27 +344,15 @@
 
     div-float/2addr v1, v2
 
-    # Also apply per-window brightness (works even without WRITE_SETTINGS)
-    :try_start_win
+    # Save target brightness globally and apply across all Activities (including exam screens)
+    sput v1, Lcom/watermelonice/BrightnessTools/BrightnessTools;->e:F
+
     iget-object v2, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
 
-    invoke-virtual {v2}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
+    invoke-static {v2}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->c(Landroid/app/Activity;)V
 
-    move-result-object v2
+    invoke-static {v2}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->b(Landroid/app/Activity;)V
 
-    if-eqz v2, :cond_check_perm
-
-    invoke-virtual {v2}, Landroid/view/Window;->getAttributes()Landroid/view/WindowManager$LayoutParams;
-
-    move-result-object v3
-
-    iput v1, v3, Landroid/view/WindowManager$LayoutParams;->screenBrightness:F
-
-    invoke-virtual {v2, v3}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
-    :try_end_win
-    .catch Ljava/lang/Exception; {:try_start_win .. :try_end_win} :catch_win
-
-    :catch_win
     :cond_check_perm
     .line 118
     invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->CanWriteSettings()Z

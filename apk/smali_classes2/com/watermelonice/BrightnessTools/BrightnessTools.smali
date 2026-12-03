@@ -226,7 +226,7 @@
 .end method
 
 .method public Brightness(I)V
-    .locals 2
+    .locals 4
     .annotation runtime Lcom/google/appinventor/components/annotations/SimpleProperty;
         description = "Set the brightness of user\'s phone. Minimum value is 0."
     .end annotation
@@ -245,6 +245,41 @@
     invoke-virtual {v0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
 
     move-result-object v0
+
+    # Disable Adaptive Brightness so system/sensor does not override the target brightness
+    const-string v1, "screen_brightness_mode"
+
+    const/4 v2, 0x0
+
+    invoke-static {v0, v1, v2}, Landroid/provider/Settings$System;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+
+    # Normalize 0..255 config value to 0..MaxBrightness() for OEMs with 1023/2047/4095 scales
+    if-gez p1, :cond_clamp_hi
+
+    const/4 p1, 0x0
+
+    :cond_clamp_hi
+    const/16 v1, 0xff
+
+    if-le p1, v1, :cond_scale
+
+    move p1, v1
+
+    :cond_scale
+    invoke-virtual {p0}, Lcom/watermelonice/BrightnessTools/BrightnessTools;->MaxBrightness()I
+
+    move-result v2
+
+    if-gtz v2, :cond_do_scale
+
+    const/16 v2, 0xff
+
+    :cond_do_scale
+    mul-int/2addr p1, v2
+
+    add-int/lit8 p1, p1, 0x7f
+
+    div-int/2addr p1, v1
 
     const-string v1, "screen_brightness"
 
@@ -424,6 +459,36 @@
         description = "Get Max brightness of user\'s phone. If max brightness not found, return 255."
     .end annotation
 
+    # Prefer framework resource config_screenBrightnessSettingMaximum (works across Android 11+ & OEMs)
+    :try_start_sys
+    invoke-static {}, Landroid/content/res/Resources;->getSystem()Landroid/content/res/Resources;
+
+    move-result-object v0
+
+    const-string v1, "config_screenBrightnessSettingMaximum"
+
+    const-string v2, "integer"
+
+    const-string v3, "android"
+
+    invoke-virtual {v0, v1, v2, v3}, Landroid/content/res/Resources;->getIdentifier(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
+
+    move-result v1
+
+    if-eqz v1, :cond_sys_fallback
+
+    invoke-virtual {v0, v1}, Landroid/content/res/Resources;->getInteger(I)I
+
+    move-result v0
+    :try_end_sys
+    .catch Ljava/lang/Exception; {:try_start_sys .. :try_end_sys} :catch_sys
+
+    if-lez v0, :cond_sys_fallback
+
+    return v0
+
+    :catch_sys
+    :cond_sys_fallback
     .line 167
     iget-object v0, p0, Lcom/watermelonice/BrightnessTools/BrightnessTools;->a:Landroid/app/Activity;
 
